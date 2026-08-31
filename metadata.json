@@ -1,0 +1,6 @@
+{
+  "name": "Sniper Zone",
+  "description": "Sniper Zone: Elite Ops — Tactical military sniper game featuring high-precision long-range ballistics, 6 campaign chapters, arsenal upgrades, skill trees, and daily operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
