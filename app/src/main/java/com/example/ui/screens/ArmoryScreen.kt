@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +36,15 @@ import com.example.db.WeaponProgressEntity
 import com.example.model.WeaponSpecs
 import com.example.ui.theme.*
 
+/**
+ * AAA Military FPS Weapon Selection & Gunsmith Screen (Armurerie & Sélection d'Armes).
+ * Inspired directly by modern tactical shooter interfaces (e.g. image-9.jpg reference).
+ * Features:
+ * - 3D Character standing in tactical pose on the left.
+ * - Large Weapon showcase with stats (Dégâts, Précision, Portée, Stabilité, Cadence de tir, Temps de rechargement).
+ * - Attachments & Equipment slots (Muzzle/Silencer, Optics, Extended Mag, Grip/Bipod).
+ * - Action buttons: ÉQUIPER, AMÉLIORER, PERSONNALISER.
+ */
 @Composable
 fun ArmoryScreen(
     player: PlayerEntity?,
@@ -47,84 +58,101 @@ fun ArmoryScreen(
     var selectedWeaponId by remember {
         mutableStateOf(player?.equippedWeaponId ?: weaponsCatalog.first().id)
     }
+    var selectedCategory by remember { mutableStateOf("ALL") } // "ALL", "SNIPER", "ASSAULT", "PISTOL", "SMG"
+    var showCustomizationDialog by remember { mutableStateOf(false) }
+    var showUpgradeDialog by remember { mutableStateOf(false) }
+
+    val filteredWeapons = remember(selectedCategory) {
+        if (selectedCategory == "ALL") weaponsCatalog
+        else weaponsCatalog.filter { it.category == selectedCategory }
+    }
 
     val selectedWeaponSpec = weaponsCatalog.find { it.id == selectedWeaponId } ?: weaponsCatalog.first()
     val selectedWeaponProgress = weapons.find { it.weaponId == selectedWeaponId }
 
-    val isUnlocked = selectedWeaponProgress?.isUnlocked ?: false
+    val isUnlocked = selectedWeaponProgress?.isUnlocked ?: (selectedWeaponSpec.costGold == 0 && selectedWeaponSpec.costGems == 0)
     val isEquipped = player?.equippedWeaponId == selectedWeaponId
 
     val playerGold = player?.gold ?: 0
     val playerGems = player?.gems ?: 0
 
-    LazyColumn(
+    // Stat upgrades calculation
+    val damageLevel = selectedWeaponProgress?.damageLevel ?: 1
+    val stabilityLevel = selectedWeaponProgress?.stabilityLevel ?: 1
+    val reloadLevel = selectedWeaponProgress?.reloadLevel ?: 1
+    val zoomLevel = selectedWeaponProgress?.zoomLevel ?: 1
+
+    val currentDamage = selectedWeaponSpec.baseDamage + (damageLevel - 1) * 35
+    val currentStability = (selectedWeaponSpec.baseStability + (stabilityLevel - 1) * 0.05f).coerceIn(0.2f, 0.99f)
+    val currentReload = (selectedWeaponSpec.baseReloadSec - (reloadLevel - 1) * 0.2f).coerceAtLeast(1.0f)
+    val currentAccuracy = (selectedWeaponSpec.accuracyPercent + (zoomLevel - 1) * 2).coerceIn(50, 100)
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(TacticalDark)
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
     ) {
-        // Real Weapon Showcase Artwork
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = TacticalSurfaceDark),
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, TacticalBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(modifier = Modifier.fillMaxWidth().height(220.dp)) {
-                    Image(
-                        painter = painterResource(
-                            id = if (selectedWeaponSpec.imageRes != 0) selectedWeaponSpec.imageRes else R.drawable.img_weapons_showcase
-                        ),
-                        contentDescription = selectedWeaponSpec.name,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color(0x22000000),
-                                        Color(0x88000000),
-                                        Color(0xE60D0E15)
-                                    )
-                                )
-                            )
-                    )
+        // Background Gunsmith Workshop
+        Image(
+            painter = painterResource(id = R.drawable.img_weapons_showcase),
+            contentDescription = "Gunsmith Workshop",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
 
-                    // Top badges (Manufacturer & Classification)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopStart)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+        // Contrast Overlay
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color(0xFA090D14),
+                            Color(0xEE090D14),
+                            Color(0x99090D14)
+                        )
+                    )
+                )
+        )
+
+        // Main Landscape Layout: 2 Columns (Left: 3D Character & Weapon Carousel / Right: Big Weapon Showcase & Stats)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // LEFT COLUMN (Width: 260dp): 3D Character Model + Weapon List Carousel
+            Column(
+                modifier = Modifier
+                    .width(260.dp)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top Category Filter Chips
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val categories = listOf("ALL" to "TOUS", "SNIPER" to "SNIPER", "ASSAULT" to "ASSAUT", "PISTOL" to "PISTOL")
+                    categories.forEach { (catKey, catLabel) ->
+                        val isSelected = selectedCategory == catKey
                         Surface(
-                            color = TacticalSurfaceDark.copy(alpha = 0.9f),
+                            color = if (isSelected) TacticalAmber else TacticalSurfaceDark,
                             shape = RoundedCornerShape(6.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, TacticalBorder)
+                            border = BorderStroke(1.dp, if (isSelected) TacticalAmber else TacticalBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                                .clickable { selectedCategory = catKey }
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Default.Verified,
-                                    contentDescription = "Manufacturer",
-                                    tint = TacticalTeal,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = selectedWeaponSpec.manufacturer.uppercase(),
+                                    text = catLabel,
                                     style = TextStyle(
-                                        color = TextPrimary,
+                                        color = if (isSelected) Color.Black else TextSecondary,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace
@@ -132,403 +160,526 @@ fun ArmoryScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Operative 3D Preview with Gun
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(vertical = 6.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_operator_hero),
+                            contentDescription = "3D Operator in Full Gear",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.TopCenter
+                        )
+
+                        // Vignette
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color(0x33000000),
+                                            Color(0xEE090D14)
+                                        )
+                                    )
+                                )
+                        )
+
+                        // Operator Loadout Tag
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = "OPÉRATEUR CHARGÉ",
+                                style = TextStyle(color = TacticalAmber, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            )
+                            Text(
+                                text = "TENUE COMBAT TACTIQUE",
+                                style = TextStyle(color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                            )
+                        }
+                    }
+                }
+
+                // Weapon Selector Horizontal List
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filteredWeapons) { weapon ->
+                        val isSelected = weapon.id == selectedWeaponId
+                        val isEquip = player?.equippedWeaponId == weapon.id
+                        val weaponProg = weapons.find { it.weaponId == weapon.id }
+                        val isWpnUnlocked = weaponProg?.isUnlocked ?: (weapon.costGold == 0 && weapon.costGems == 0)
 
                         Surface(
-                            color = TacticalAmber,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = selectedWeaponSpec.typeName.uppercase(),
-                                style = TextStyle(
-                                    color = Color.Black,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Black,
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    // Bottom info block
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(14.dp)
-                    ) {
-                        Text(
-                            text = selectedWeaponSpec.name.uppercase(),
-                            style = TextStyle(
-                                color = TextPrimary,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "CALIBRE : ${selectedWeaponSpec.caliber}",
-                            style = TextStyle(
-                                color = TacticalAmber,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = selectedWeaponSpec.description,
-                            style = TextStyle(
-                                color = TextSecondary,
-                                fontSize = 11.sp
+                            color = if (isSelected) TacticalSurfaceHighlight else TacticalSurfaceDark,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (isSelected) TacticalAmber else if (isEquip) TacticalTeal else TacticalBorder
                             ),
-                            maxLines = 2
-                        )
-                    }
-                }
-            }
-        }
-
-        // Weapon Selector Horizontal Carousel with Real Thumbnails
-        item {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(weaponsCatalog) { weapon ->
-                    val isSelected = weapon.id == selectedWeaponId
-                    val prog = weapons.find { it.weaponId == weapon.id }
-                    val unlocked = prog?.isUnlocked ?: false
-                    val equipped = player?.equippedWeaponId == weapon.id
-
-                    Surface(
-                        color = if (isSelected) TacticalAmberDark.copy(alpha = 0.85f) else TacticalSurfaceDark,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.5.dp,
-                            if (isSelected) TacticalAmber else (if (equipped) TacticalTeal else TacticalBorder)
-                        ),
-                        modifier = Modifier
-                            .width(160.dp)
-                            .clickable { selectedWeaponId = weapon.id }
-                            .testTag("armory_weapon_${weapon.id}")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(8.dp)
+                            modifier = Modifier
+                                .width(82.dp)
+                                .fillMaxHeight()
+                                .clickable { selectedWeaponId = weapon.id }
+                                .testTag("weapon_select_${weapon.id}")
                         ) {
-                            // Rifle Real Thumbnail Box
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(64.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(TacticalDark)
-                            ) {
-                                if (weapon.imageRes != 0) {
-                                    Image(
-                                        painter = painterResource(id = weapon.imageRes),
-                                        contentDescription = weapon.name,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color.Transparent, Color(0x66000000))
-                                            )
-                                        )
+                            Box(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                                Image(
+                                    painter = painterResource(
+                                        id = if (weapon.imageRes != 0) weapon.imageRes else R.drawable.img_rifle_m40a5
+                                    ),
+                                    contentDescription = weapon.name,
+                                    modifier = Modifier.fillMaxSize(0.8f).align(Alignment.Center),
+                                    contentScale = ContentScale.Fit
                                 )
 
-                                // Status Icon Badge overlay
-                                if (!unlocked) {
-                                    Surface(
-                                        color = Color(0xCC000000),
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(4.dp)
-                                            .size(20.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Default.Lock,
-                                                contentDescription = "Locked",
-                                                tint = TacticalAmber,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                        }
-                                    }
-                                } else if (equipped) {
+                                if (isEquip) {
                                     Surface(
                                         color = TacticalTeal,
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(4.dp)
-                                            .size(20.dp)
+                                        shape = RoundedCornerShape(2.dp),
+                                        modifier = Modifier.align(Alignment.TopEnd)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = "Equipped",
-                                                tint = Color.Black,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
+                                        Text(
+                                            text = "ÉQUIPÉ",
+                                            style = TextStyle(color = Color.Black, fontSize = 7.sp, fontWeight = FontWeight.Black),
+                                            modifier = Modifier.padding(horizontal = 2.dp)
+                                        )
                                     }
+                                } else if (!isWpnUnlocked) {
+                                    Icon(
+                                        Icons.Default.Lock,
+                                        contentDescription = "Locked",
+                                        tint = TacticalAmber,
+                                        modifier = Modifier.size(12.dp).align(Alignment.TopEnd)
+                                    )
                                 }
                             }
+                        }
+                    }
+                }
+            }
 
-                            Spacer(modifier = Modifier.height(6.dp))
-
+            // RIGHT COLUMN (Rest of width): Big Weapon Showcase, Full Stats, Equipment Slots & Action Buttons
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top Header: Weapon Title, Manufacturer & Caliber
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = TacticalAmber,
+                                shape = RoundedCornerShape(4.dp)
+                            ) {
+                                Text(
+                                    text = selectedWeaponSpec.category,
+                                    style = TextStyle(
+                                        color = Color.Black,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                             Text(
-                                text = weapon.name,
+                                text = selectedWeaponSpec.name.uppercase(),
                                 style = TextStyle(
-                                    color = if (isSelected) Color.White else (if (unlocked) TextPrimary else TextMuted),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
-                            )
-                            Text(
-                                text = weapon.caliber,
-                                style = TextStyle(
-                                    color = if (isSelected) TacticalAmber else TextSecondary,
-                                    fontSize = 9.sp,
+                                    color = TextPrimary,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Black,
                                     fontFamily = FontFamily.Monospace
-                                ),
-                                maxLines = 1
+                                )
+                            )
+                        }
+                        Text(
+                            text = "${selectedWeaponSpec.manufacturer} • ${selectedWeaponSpec.caliber}",
+                            style = TextStyle(color = TacticalTeal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+
+                    // Gold & Gems Balance
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            color = TacticalSurfaceDark,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, TacticalBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = TacticalGold, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("%,d".format(playerGold), style = TextStyle(color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
+                            }
+                        }
+                        Surface(
+                            color = TacticalSurfaceDark,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, TacticalBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Diamond, contentDescription = null, tint = TacticalTeal, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("%,d".format(playerGems), style = TextStyle(color = TacticalTeal, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
+                            }
+                        }
+                    }
+                }
+
+                // Center: Big Weapon Display Card with Metallic Tactical Finish
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(115.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(
+                                id = if (selectedWeaponSpec.imageRes != 0) selectedWeaponSpec.imageRes else R.drawable.img_rifle_m40a5
+                            ),
+                            contentDescription = selectedWeaponSpec.name,
+                            modifier = Modifier
+                                .fillMaxWidth(0.9f)
+                                .fillMaxHeight(0.85f)
+                                .align(Alignment.Center),
+                            contentScale = ContentScale.Fit
+                        )
+
+                        // Attachments Icons overlay (Lunette, Silencieux, Chargeur, Poignée)
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            TacticalSlotBadge("OPTIQUE", Icons.Default.Visibility)
+                            TacticalSlotBadge("SILENCIEUX", Icons.Default.VolumeOff)
+                            TacticalSlotBadge("CHARGEUR", Icons.Default.Inventory2)
+                            TacticalSlotBadge("BIPIED", Icons.Default.VerticalAlignBottom)
+                        }
+                    }
+                }
+
+                // Full Weapon Stats Grid (Dégâts, Précision, Portée, Stabilité, Cadence de tir, Temps de rechargement)
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            // Column 1: Dégâts, Précision, Portée
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                SegmentedStatBar(label = "DÉGÂTS", value = currentDamage, maxVal = 600, color = TacticalRed)
+                                SegmentedStatBar(label = "PRÉCISION", value = currentAccuracy, maxVal = 100, isPercentage = true, color = TacticalTeal)
+                                SegmentedStatBar(label = "PORTÉE", value = selectedWeaponSpec.baseRange, maxVal = 2200, suffix = "m", color = TacticalOliveLight)
+                            }
+                            // Column 2: Stabilité, Cadence, Rechargement
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                SegmentedStatBar(label = "STABILITÉ", value = (currentStability * 100).toInt(), maxVal = 100, isPercentage = true, color = TacticalAmber)
+                                SegmentedStatBar(label = "CADENCE", value = selectedWeaponSpec.fireRateRpm, maxVal = 1200, suffix = " c/m", color = TacticalAmberLight)
+                                SegmentedStatBar(label = "RECHARGEMENT", value = (currentReload * 10).toInt(), maxVal = 40, isInverse = true, suffix = "s", color = TextSecondary)
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Action Buttons: ÉQUIPER, AMÉLIORER, PERSONNALISER
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // PERSONNALISER Button (Camo & Attachments)
+                    OutlinedButton(
+                        onClick = { showCustomizationDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TacticalAmber),
+                        border = BorderStroke(1.dp, TacticalAmber),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f).height(44.dp).testTag("armory_customize_btn")
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = "Customize", tint = TacticalAmber, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("PERSONNALISER", fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+
+                    // AMÉLIORER Button (Gunsmith upgrades)
+                    OutlinedButton(
+                        onClick = { showUpgradeDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TacticalTeal),
+                        border = BorderStroke(1.dp, TacticalTeal),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f).height(44.dp).testTag("armory_upgrade_btn")
+                    ) {
+                        Icon(Icons.Default.Upgrade, contentDescription = "Upgrade", tint = TacticalTeal, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("AMÉLIORER", fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+
+                    // ÉQUIPER or DÉBLOQUER Button
+                    if (isEquipped) {
+                        Button(
+                            onClick = { /* Already equipped */ },
+                            colors = ButtonDefaults.buttonColors(containerColor = TacticalTealDark, contentColor = TacticalTeal),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1.2f).height(44.dp).testTag("armory_equipped_btn")
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = "Equipped", tint = TacticalTeal, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ÉQUIPÉ", fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        }
+                    } else if (isUnlocked) {
+                        Button(
+                            onClick = { onEquipWeapon(selectedWeaponId) },
+                            colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = Color.Black),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1.2f).height(44.dp).testTag("armory_equip_btn")
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = "Equip", tint = Color.Black, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ÉQUIPER", fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        }
+                    } else {
+                        val canAfford = playerGold >= selectedWeaponSpec.costGold && playerGems >= selectedWeaponSpec.costGems
+                        Button(
+                            onClick = { onUnlockWeapon(selectedWeaponId) },
+                            enabled = canAfford,
+                            colors = ButtonDefaults.buttonColors(containerColor = TacticalGold, contentColor = Color.Black),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1.2f).height(44.dp).testTag("armory_unlock_btn")
+                        ) {
+                            Icon(Icons.Default.LockOpen, contentDescription = "Unlock", tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "DÉBLOQUER (${selectedWeaponSpec.costGold} OR)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace
                             )
                         }
                     }
                 }
             }
         }
+    }
 
-        // Equip / Unlock Action Button
-        item {
-            if (!isUnlocked) {
-                Button(
-                    onClick = { onUnlockWeapon(selectedWeaponSpec.id) },
-                    enabled = playerGold >= selectedWeaponSpec.costGold && playerGems >= selectedWeaponSpec.costGems,
-                    colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("unlock_weapon_btn")
-                ) {
-                    Icon(
-                        Icons.Default.LockOpen,
-                        contentDescription = "Unlock",
-                        tint = Color.Black,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "DÉBLOQUER : ${selectedWeaponSpec.costGold} OR ${if (selectedWeaponSpec.costGems > 0) "+ ${selectedWeaponSpec.costGems} GEMMES" else ""}",
-                        style = TextStyle(
-                            color = Color.Black,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    )
-                }
-            } else if (!isEquipped) {
-                Button(
-                    onClick = { onEquipWeapon(selectedWeaponSpec.id) },
-                    colors = ButtonDefaults.buttonColors(containerColor = TacticalTeal),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("equip_weapon_btn")
-                ) {
-                    Icon(
-                        Icons.Default.Check,
-                        contentDescription = "Equip",
-                        tint = Color.Black,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "ÉQUIPER POUR LE COMBAT",
-                        style = TextStyle(
-                            color = Color.Black,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    )
-                }
-            } else {
-                Surface(
-                    color = TacticalTealDark.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, TacticalTeal),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "Active", tint = TacticalTeal, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "FUSIL ACTUELLEMENT ÉQUIPÉ",
-                            style = TextStyle(
-                                color = TacticalTeal,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        )
+    // Customization Camouflage Dialog
+    if (showCustomizationDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomizationDialog = false },
+            containerColor = TacticalSurfaceDark,
+            title = {
+                Text(
+                    text = "PERSONNALISATION TACTIQUE : ${selectedWeaponSpec.name.uppercase()}",
+                    style = TextStyle(color = TacticalAmber, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Camouflages militaires disponibles :", color = TextSecondary, fontSize = 11.sp)
+                    val camos = listOf("Camouflage Forêt Nordique", "Digital Désert Opérationnel", "Carbone Noir Black Ops", "Artique Neige Frigide", "Tigre Doré Vétéran")
+                    camos.forEachIndexed { idx, camo ->
+                        Surface(
+                            color = if (idx == 0) TacticalAmber.copy(alpha = 0.2f) else TacticalDark,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, if (idx == 0) TacticalAmber else TacticalBorder),
+                            modifier = Modifier.fillMaxWidth().clickable { showCustomizationDialog = false }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(camo, color = TextPrimary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                if (idx == 0) {
+                                    Text("ACTIF", color = TacticalAmber, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                } else {
+                                    Text("ÉQUIPER", color = TacticalTeal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
-            }
-        }
-
-        // Stats Upgrades Panel
-        item {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = TacticalSurfaceDark),
-                border = androidx.compose.foundation.BorderStroke(1.dp, TacticalBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "AMÉLIORATION DES MODULES DE TIR",
-                        style = TextStyle(
-                            color = TacticalAmber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val dmgLvl = selectedWeaponProgress?.damageLevel ?: 1
-                    val dmgCost = dmgLvl * 1200
-                    UpgradeStatRow(
-                        title = "Dégâts & Pénétration",
-                        level = dmgLvl,
-                        progress = dmgLvl / 10f,
-                        valueLabel = "${selectedWeaponSpec.baseDamage + (dmgLvl - 1) * 40} DMG",
-                        costGold = dmgCost,
-                        canUpgrade = isUnlocked && playerGold >= dmgCost && dmgLvl < 10,
-                        onUpgrade = { onUpgradeStat(selectedWeaponSpec.id, "DAMAGE", dmgCost) },
-                        tag = "upgrade_dmg"
-                    )
-
-                    val stabLvl = selectedWeaponProgress?.stabilityLevel ?: 1
-                    val stabCost = stabLvl * 900
-                    UpgradeStatRow(
-                        title = "Stabilité & Contrôle du Souffle",
-                        level = stabLvl,
-                        progress = stabLvl / 10f,
-                        valueLabel = "${((selectedWeaponSpec.baseStability + (stabLvl - 1) * 0.04f) * 100).toInt()}%",
-                        costGold = stabCost,
-                        canUpgrade = isUnlocked && playerGold >= stabCost && stabLvl < 10,
-                        onUpgrade = { onUpgradeStat(selectedWeaponSpec.id, "STABILITY", stabCost) },
-                        tag = "upgrade_stab"
-                    )
-
-                    val relLvl = selectedWeaponProgress?.reloadLevel ?: 1
-                    val relCost = relLvl * 800
-                    UpgradeStatRow(
-                        title = "Cadence de Réarmement",
-                        level = relLvl,
-                        progress = relLvl / 10f,
-                        valueLabel = "${String.format("%.1f", (selectedWeaponSpec.baseReloadSec - (relLvl - 1) * 0.15f).coerceAtLeast(0.8f))}s",
-                        costGold = relCost,
-                        canUpgrade = isUnlocked && playerGold >= relCost && relLvl < 10,
-                        onUpgrade = { onUpgradeStat(selectedWeaponSpec.id, "RELOAD", relCost) },
-                        tag = "upgrade_reload"
-                    )
-
-                    val zoomLvl = selectedWeaponProgress?.zoomLevel ?: 1
-                    val zoomCost = zoomLvl * 1000
-                    UpgradeStatRow(
-                        title = "Lunette & Grossissement Optique",
-                        level = zoomLvl,
-                        progress = zoomLvl / 10f,
-                        valueLabel = "${String.format("%.1f", selectedWeaponSpec.maxZoom + (zoomLvl - 1) * 1.2f)}x",
-                        costGold = zoomCost,
-                        canUpgrade = isUnlocked && playerGold >= zoomCost && zoomLvl < 10,
-                        onUpgrade = { onUpgradeStat(selectedWeaponSpec.id, "ZOOM", zoomCost) },
-                        tag = "upgrade_zoom"
-                    )
+            },
+            confirmButton = {
+                TextButton(onClick = { showCustomizationDialog = false }) {
+                    Text("FERMER", color = TacticalAmber, fontFamily = FontFamily.Monospace)
                 }
             }
+        )
+    }
+
+    // Gunsmith Upgrade Dialog
+    if (showUpgradeDialog) {
+        val upgradeCost = damageLevel * 1200
+        val canUpgrade = playerGold >= upgradeCost
+
+        AlertDialog(
+            onDismissRequest = { showUpgradeDialog = false },
+            containerColor = TacticalSurfaceDark,
+            title = {
+                Text(
+                    text = "AMÉLIORATION DU SYSTÈME D'ARME",
+                    style = TextStyle(color = TacticalTeal, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UpgradeRow(
+                        title = "Canon Lourd (+Dégâts)",
+                        level = damageLevel,
+                        cost = upgradeCost,
+                        canAfford = canUpgrade,
+                        onUpgrade = { onUpgradeStat(selectedWeaponId, "damage", upgradeCost) }
+                    )
+                    UpgradeRow(
+                        title = "Crosse Ergonomique (+Stabilité)",
+                        level = stabilityLevel,
+                        cost = stabilityLevel * 1000,
+                        canAfford = playerGold >= stabilityLevel * 1000,
+                        onUpgrade = { onUpgradeStat(selectedWeaponId, "stability", stabilityLevel * 1000) }
+                    )
+                    UpgradeRow(
+                        title = "Culasse Légère (-Temps Rechargement)",
+                        level = reloadLevel,
+                        cost = reloadLevel * 800,
+                        canAfford = playerGold >= reloadLevel * 800,
+                        onUpgrade = { onUpgradeStat(selectedWeaponId, "reload", reloadLevel * 800) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showUpgradeDialog = false }) {
+                    Text("TERMINER", color = TacticalAmber, fontFamily = FontFamily.Monospace)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TacticalSlotBadge(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Surface(
+        color = TacticalDark.copy(alpha = 0.9f),
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, TacticalBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = title, tint = TacticalTeal, modifier = Modifier.size(12.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(title, style = TextStyle(color = TextSecondary, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
         }
     }
 }
 
 @Composable
-private fun UpgradeStatRow(
-    title: String,
-    level: Int,
-    progress: Float,
-    valueLabel: String,
-    costGold: Int,
-    canUpgrade: Boolean,
-    onUpgrade: () -> Unit,
-    tag: String
+private fun SegmentedStatBar(
+    label: String,
+    value: Int,
+    maxVal: Int,
+    isPercentage: Boolean = false,
+    isInverse: Boolean = false,
+    suffix: String = "",
+    color: Color = TacticalAmber
 ) {
-    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+    val fraction = (value.toFloat() / maxVal.toFloat()).coerceIn(0.05f, 1f)
+    val displayVal = if (isPercentage) "$value%" else if (suffix == "s") "%.1fs".format(value / 10f) else "$value$suffix"
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, style = TextStyle(color = TextMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
+            Text(displayVal, style = TextStyle(color = TextPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(2.5.dp)),
+            color = color,
+            trackColor = TacticalSurfaceHighlight
+        )
+    }
+}
+
+@Composable
+private fun UpgradeRow(
+    title: String,
+    level: Int,
+    cost: Int,
+    canAfford: Boolean,
+    onUpgrade: () -> Unit
+) {
+    Surface(
+        color = TacticalDark,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, TacticalBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(
-                    text = title,
-                    style = TextStyle(color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                )
-                Text(
-                    text = "Niveau $level/10 • $valueLabel",
-                    style = TextStyle(color = TacticalTeal, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                )
+                Text(title, style = TextStyle(color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
+                Text("Niveau actuel : Lvl $level / 10", style = TextStyle(color = TacticalTeal, fontSize = 9.sp))
             }
-
             Button(
                 onClick = onUpgrade,
-                enabled = canUpgrade,
-                colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber),
-                shape = RoundedCornerShape(8.dp),
+                enabled = canAfford,
+                colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = Color.Black),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.testTag(tag)
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.height(32.dp)
             ) {
-                Text(
-                    text = if (level >= 10) "MAX" else "$costGold OR",
-                    style = TextStyle(
-                        color = if (canUpgrade) Color.Black else TextMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                )
+                Text("$cost OR", fontSize = 10.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
             }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp)),
-            color = TacticalAmber,
-            trackColor = TacticalSurfaceElevated
-        )
     }
 }

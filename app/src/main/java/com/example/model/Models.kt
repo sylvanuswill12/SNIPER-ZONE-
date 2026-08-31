@@ -6,7 +6,32 @@ enum class HitZone {
     LIMB,
     EXPLOSIVE_BARREL,
     HOSTAGE_CIVILIAN,
+    SURFACE_METAL,
+    SURFACE_WOOD,
+    SURFACE_CONCRETE,
+    SURFACE_GLASS,
+    SURFACE_DIRT,
     MISS
+}
+
+enum class HitMaterial {
+    METAL,
+    WOOD,
+    CONCRETE,
+    GLASS,
+    DIRT,
+    FLESH,
+    WATER
+}
+
+enum class PlayerLocomotionState {
+    IDLE,
+    WALKING,
+    SPRINTING,
+    CROUCHING,
+    SLIDING,
+    JUMPING,
+    INJURED_LIMP
 }
 
 enum class TargetType {
@@ -17,7 +42,8 @@ enum class TargetType {
     SURVEILLANCE_DRONE,
     HOSTAGE,
     CIVILIAN_WORKER,
-    EXPLOSIVE_BARREL
+    EXPLOSIVE_BARREL,
+    DESTRUCTIBLE_RADAR
 }
 
 enum class TargetPosture {
@@ -26,13 +52,20 @@ enum class TargetPosture {
     CROUCHED_SNIPER,
     COMMANDER_LOOKOUT,
     KNEELING_HOSTAGE,
-    FLYING_DRONE
+    FLYING_DRONE,
+    IN_COVER_PEEKING,
+    TAKING_COVER,
+    RETREATING,
+    FLINCHING_INJURED
 }
 
 enum class TargetAlertState {
     CALM,
     SUSPICIOUS,
-    ALERTED_COMBAT
+    SEARCHING,
+    ALERTED_COMBAT,
+    TAKING_COVER,
+    RETREAT
 }
 
 data class TacticalTarget(
@@ -54,11 +87,17 @@ data class TacticalTarget(
     var isEliminated: Boolean = false,
     var isAlerted: Boolean = false,
     var alertState: TargetAlertState = TargetAlertState.CALM,
+    var detectionProgress: Float = 0f, // 0.0 to 1.0 (fills up before going alert)
     var posture: TargetPosture = TargetPosture.STANDING_GUARD,
     var animCycle: Float = 0f,
     var deathFallProgress: Float = 0f,
     var lastHitZone: HitZone = HitZone.MISS,
-    var facingDirection: Float = 1f
+    var facingDirection: Float = 1f,
+    var speechCallout: String? = null,
+    var speechTimer: Float = 0f,
+    var coverX: Float = baseNormalizedX,
+    var isHidingBehindCover: Boolean = false,
+    var coverPeekTimer: Float = 0f
 )
 
 data class MissionIntel(
@@ -110,7 +149,10 @@ data class WeaponSpecs(
     val costGems: Int,
     val description: String,
     val manufacturer: String = "Precision Defense",
-    val imageRes: Int = 0
+    val imageRes: Int = 0,
+    val fireRateRpm: Int = 650,
+    val accuracyPercent: Int = 88,
+    val category: String = "SNIPER" // "SNIPER", "ASSAULT", "PISTOL", "SMG"
 )
 
 data class WeaponUpgradeState(
@@ -186,4 +228,36 @@ data class DailyContract(
     val progress: Int,
     val targetProgress: Int,
     val isClaimed: Boolean
+)
+
+data class OperatorProfile(
+    val id: String,
+    val name: String,
+    val callsign: String,
+    val role: String,
+    val unit: String,
+    val imageRes: Int,
+    val specialTrait: String,
+    val gearDescription: String,
+    val quote: String,
+    val precisionStat: Float,
+    val stabilityStat: Float,
+    val armorStat: Float,
+    val mobilityStat: Float,
+    val isUnlocked: Boolean = true,
+    val unlockLevel: Int = 1
+)
+
+data class HostileBossProfile(
+    val id: String,
+    val name: String,
+    val alias: String,
+    val faction: String,
+    val threatLevel: String,
+    val imageRes: Int,
+    val weaponLoadout: String,
+    val tacticalArmor: String,
+    val tacticalIntel: String,
+    val bountyGold: Int,
+    val bountyGems: Int
 )

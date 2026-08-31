@@ -32,7 +32,7 @@ enum class GameScreen {
 }
 
 data class GameUiState(
-    val currentScreen: GameScreen = GameScreen.INTRO_CINEMATIC,
+    val currentScreen: GameScreen = GameScreen.HOME_HQ,
     val player: PlayerEntity? = null,
     val weapons: List<WeaponProgressEntity> = emptyList(),
     val missionRecords: List<MissionRecordEntity> = emptyList(),
@@ -56,7 +56,8 @@ data class GameUiState(
 
 class SniperGameViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository: SniperRepository
+    val repository: SniperRepository
+    val missionRepository: MissionRepository
     val soundEngine: TacticalSoundEngine
 
     private val _uiState = MutableStateFlow(GameUiState())
@@ -65,10 +66,12 @@ class SniperGameViewModel(application: Application) : AndroidViewModel(applicati
     init {
         val db = SniperDatabase.getInstance(application)
         repository = SniperRepository(db.sniperDao())
+        missionRepository = MissionRepository(db.missionDao())
         soundEngine = TacticalSoundEngine(application)
 
         viewModelScope.launch {
             repository.initializeIfEmpty()
+            missionRepository.seedInitialMissionsIfEmpty(GameContent.getAllMissions())
 
             // Observe repository flows
             combine(

@@ -10,13 +10,15 @@ import androidx.room.RoomDatabase
         PlayerEntity::class,
         WeaponProgressEntity::class,
         MissionRecordEntity::class,
-        SkillRankEntity::class
+        SkillRankEntity::class,
+        MissionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class SniperDatabase : RoomDatabase() {
     abstract fun sniperDao(): SniperDao
+    abstract fun missionDao(): MissionDao
 
     companion object {
         @Volatile

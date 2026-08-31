@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.example.audio.TacticalSoundEngine
 import com.example.db.WeaponProgressEntity
 import com.example.model.*
 import com.example.ui.theme.*
@@ -97,6 +99,8 @@ fun SniperScopeView(
     modifier: Modifier = Modifier
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val context = LocalContext.current
+    val soundEngine = remember { TacticalSoundEngine(context) }
 
     // Upgraded stats
     val damageUpgrade = weaponUpgrade?.damageLevel ?: 1
@@ -962,6 +966,9 @@ fun SniperScopeView(
                     isChambering = true
                     boltCycleProgress = 0f
 
+                    // Play gunshot sound
+                    soundEngine.playShotSound(heavy = true)
+
                     // Calculate Ballistics Hit
                     val (hitZone, hitTarget, isHeadshot) = calculateBallisticsHit(
                         aimX = effectiveAimX,
@@ -983,6 +990,7 @@ fun SniperScopeView(
 
                     // Target Hit Reactions & Environmental Chain Reactions
                     if (hitZone == HitZone.EXPLOSIVE_BARREL) {
+                        soundEngine.playExplosionSound()
                         hitTarget?.let { barrel ->
                             activeExplosions.add(ActiveExplosion(barrel.currentX, barrel.currentY))
                             // Eliminate nearby guards caught in blast radius
@@ -1000,6 +1008,7 @@ fun SniperScopeView(
                         killCamFeedbackText = "EXPLOSION EN CHAÎNE !"
                         isHitHeadshotBanner = true
                     } else if (hitZone == HitZone.HEAD) {
+                        soundEngine.playMaterialImpact(HitMaterial.FLESH)
                         hitTarget?.let { target ->
                             target.lastHitZone = HitZone.HEAD
                             for (i in 0..12) {
@@ -1020,6 +1029,7 @@ fun SniperScopeView(
                         killCamFeedbackText = "HEADSHOT MORTEL !"
                         isHitHeadshotBanner = true
                     } else if (hitZone == HitZone.CHEST || hitZone == HitZone.LIMB) {
+                        soundEngine.playMaterialImpact(HitMaterial.FLESH)
                         hitTarget?.let { target ->
                             target.lastHitZone = hitZone
                             for (i in 0..6) {
@@ -1040,9 +1050,11 @@ fun SniperScopeView(
                         killCamFeedbackText = if (hitZone == HitZone.CHEST) "IMPACT CORPOREL" else "TOUCHÉ AU MEMBRE"
                         isHitHeadshotBanner = false
                     } else if (hitZone == HitZone.HOSTAGE_CIVILIAN) {
+                        soundEngine.playMaterialImpact(HitMaterial.FLESH)
                         killCamFeedbackText = "ÉCHEC : CIVIL TOUCHÉ !"
                         isHitHeadshotBanner = false
                     } else {
+                        soundEngine.playMaterialImpact(HitMaterial.CONCRETE)
                         killCamFeedbackText = "TIR MANQUÉ"
                         isHitHeadshotBanner = false
                         targetsState.forEach { g ->

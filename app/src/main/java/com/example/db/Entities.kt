@@ -34,8 +34,8 @@ data class PlayerEntity(
     val invertedY: Boolean = false,
     val noAdsUnlocked: Boolean = false,
     val vipPassUnlocked: Boolean = false,
-    val hasSeenLaunchIntro: Boolean = false,
-    val hasSeenCharacterIntro: Boolean = false,
+    val hasSeenLaunchIntro: Boolean = true,
+    val hasSeenCharacterIntro: Boolean = true,
     val seenChapterCinematics: String = ""
 )
 

@@ -29,32 +29,250 @@ class TacticalSoundEngine(private val context: Context) {
 
     var soundEnabled: Boolean = true
     var hapticsEnabled: Boolean = true
+    var masterVolume: Float = 1.0f
+    var sfxVolume: Float = 1.0f
+    var voiceVolume: Float = 1.0f
+    var ambientVolume: Float = 0.8f
 
-    fun playShotSound(heavy: Boolean = false) {
+    fun playShotSound(heavy: Boolean = false, isSuppressed: Boolean = false) {
         if (hapticsEnabled) {
-            triggerVibration(if (heavy) 120 else 80, if (heavy) 255 else 180)
+            triggerVibration(if (heavy) 120 else 70, if (heavy) 255 else 180)
         }
         if (!soundEnabled) return
 
         scope.launch {
             try {
                 val sampleRate = 44100
-                val durationMs = if (heavy) 600 else 450
+                val durationMs = if (isSuppressed) 220 else (if (heavy) 620 else 460)
                 val numSamples = (sampleRate * durationMs / 1000)
                 val buffer = ShortArray(numSamples)
 
                 val random = Random(42)
                 for (i in 0 until numSamples) {
                     val t = i.toDouble() / sampleRate
-                    val envelope = kotlin.math.exp(-t * (if (heavy) 7.0 else 10.0))
-                    // Noise + low thud + metallic resonance
-                    val noise = (random.nextDouble() * 2.0 - 1.0) * 0.7
-                    val subBass = sin(2.0 * PI * (60.0 - t * 30.0) * t) * 0.6
-                    val punch = sin(2.0 * PI * (180.0 - t * 90.0) * t) * 0.4
-                    val sample = (noise + subBass + punch) * envelope
+                    val decayRate = if (isSuppressed) 28.0 else (if (heavy) 7.0 else 11.0)
+                    val envelope = kotlin.math.exp(-t * decayRate)
+                    val noise = (random.nextDouble() * 2.0 - 1.0) * (if (isSuppressed) 0.35 else 0.75)
+                    val subBass = sin(2.0 * PI * (if (isSuppressed) 80.0 else (60.0 - t * 30.0)) * t) * (if (isSuppressed) 0.2 else 0.6)
+                    val punch = sin(2.0 * PI * (if (isSuppressed) 400.0 else (220.0 - t * 110.0)) * t) * 0.45
+                    val sample = (noise + subBass + punch) * envelope * masterVolume * sfxVolume
                     buffer[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
                 }
 
+                playBuffer(buffer, sampleRate)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun playFootstep(surface: String = "CONCRETE") {
+        if (!soundEnabled) return
+        scope.launch {
+            try {
+                val sampleRate = 44100
+                val durationMs = 120
+                val numSamples = (sampleRate * durationMs / 1000)
+                val buffer = ShortArray(numSamples)
+                val random = Random(System.currentTimeMillis())
+
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val envelope = kotlin.math.exp(-t * 35.0)
+                    val sample = when (surface.uppercase()) {
+                        "METAL" -> {
+                            val ring = sin(2.0 * PI * 1400.0 * t) * 0.4
+                            val thud = sin(2.0 * PI * 180.0 * t) * 0.5
+                            (ring + thud + (random.nextDouble() * 0.2)) * envelope
+                        }
+                        "DIRT", "SAND" -> {
+                            val crunch = (random.nextDouble() * 2.0 - 1.0) * 0.6
+                            val thud = sin(2.0 * PI * 90.0 * t) * 0.4
+                            (crunch + thud) * envelope
+                        }
+                        "WATER" -> {
+                            val splash = sin(2.0 * PI * (600.0 + t * 400.0) * t) * 0.5
+                            val noise = (random.nextDouble() * 2.0 - 1.0) * 0.4
+                            (splash + noise) * envelope
+                        }
+                        "WOOD" -> {
+                            val clack = sin(2.0 * PI * 350.0 * t) * 0.7
+                            val noise = (random.nextDouble() * 0.2)
+                            (clack + noise) * envelope
+                        }
+                        else -> { // CONCRETE
+                            val heel = sin(2.0 * PI * 140.0 * t) * 0.7
+                            val grit = (random.nextDouble() * 2.0 - 1.0) * 0.3
+                            (heel + grit) * envelope
+                        }
+                    } * masterVolume * (sfxVolume * 0.75f)
+                    buffer[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                }
+                playBuffer(buffer, sampleRate)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun playMaterialImpact(material: com.example.model.HitMaterial) {
+        if (hapticsEnabled) {
+            triggerVibration(35, 150)
+        }
+        if (!soundEnabled) return
+
+        scope.launch {
+            try {
+                val sampleRate = 44100
+                val durationMs = when (material) {
+                    com.example.model.HitMaterial.METAL -> 300
+                    com.example.model.HitMaterial.GLASS -> 280
+                    com.example.model.HitMaterial.WOOD -> 200
+                    com.example.model.HitMaterial.CONCRETE -> 220
+                    com.example.model.HitMaterial.DIRT -> 190
+                    com.example.model.HitMaterial.WATER -> 250
+                    com.example.model.HitMaterial.FLESH -> 180
+                }
+                val numSamples = (sampleRate * durationMs / 1000)
+                val buffer = ShortArray(numSamples)
+                val random = Random(System.currentTimeMillis())
+
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val sample = when (material) {
+                        com.example.model.HitMaterial.METAL -> {
+                            val env = kotlin.math.exp(-t * 15.0)
+                            val ping1 = sin(2.0 * PI * 3200.0 * t) * 0.6
+                            val ping2 = sin(2.0 * PI * 6100.0 * t) * 0.35
+                            (ping1 + ping2) * env
+                        }
+                        com.example.model.HitMaterial.GLASS -> {
+                            val env = kotlin.math.exp(-t * 20.0)
+                            val shatter1 = sin(2.0 * PI * 4400.0 * t) * 0.5
+                            val shatter2 = (random.nextDouble() * 2.0 - 1.0) * 0.5
+                            (shatter1 + shatter2) * env
+                        }
+                        com.example.model.HitMaterial.WOOD -> {
+                            val env = kotlin.math.exp(-t * 22.0)
+                            val splinter = sin(2.0 * PI * 480.0 * t) * 0.7 + (random.nextDouble() * 0.3)
+                            splinter * env
+                        }
+                        com.example.model.HitMaterial.CONCRETE -> {
+                            val env = kotlin.math.exp(-t * 24.0)
+                            val dust = (random.nextDouble() * 2.0 - 1.0) * 0.6
+                            val thud = sin(2.0 * PI * 130.0 * t) * 0.6
+                            (dust + thud) * env
+                        }
+                        com.example.model.HitMaterial.DIRT -> {
+                            val env = kotlin.math.exp(-t * 26.0)
+                            val sand = (random.nextDouble() * 2.0 - 1.0) * 0.5
+                            val thud = sin(2.0 * PI * 85.0 * t) * 0.7
+                            (sand + thud) * env
+                        }
+                        com.example.model.HitMaterial.WATER -> {
+                            val env = kotlin.math.exp(-t * 18.0)
+                            val plop = sin(2.0 * PI * (400.0 - t * 300.0).coerceAtLeast(80.0) * t) * 0.7
+                            plop * env
+                        }
+                        com.example.model.HitMaterial.FLESH -> {
+                            val env = kotlin.math.exp(-t * 25.0)
+                            val thud = sin(2.0 * PI * 105.0 * t) * 0.8
+                            thud * env
+                        }
+                    } * masterVolume * sfxVolume
+                    buffer[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                }
+                playBuffer(buffer, sampleRate)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun playReloadStep(step: Int) {
+        if (hapticsEnabled) {
+            triggerVibration(25, 100)
+        }
+        if (!soundEnabled) return
+
+        scope.launch {
+            try {
+                val sampleRate = 44100
+                val durationMs = 160
+                val numSamples = (sampleRate * durationMs / 1000)
+                val buffer = ShortArray(numSamples)
+
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val env = kotlin.math.exp(-t * 25.0)
+                    val freq = when (step) {
+                        0 -> 650.0 // Mag out clack
+                        1 -> 950.0 // Mag in snap
+                        else -> 1500.0 // Slide rack / bolt cock
+                    }
+                    val sample = (sin(2.0 * PI * freq * t) * 0.5 + (if (i < 200) 0.3 else 0.0)) * env * masterVolume * sfxVolume
+                    buffer[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                }
+                playBuffer(buffer, sampleRate)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun playWeaponSwitchSound() {
+        if (hapticsEnabled) triggerVibration(20, 80)
+        if (!soundEnabled) return
+        scope.launch {
+            try {
+                val sampleRate = 44100
+                val durationMs = 180
+                val numSamples = (sampleRate * durationMs / 1000)
+                val buffer = ShortArray(numSamples)
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val env = kotlin.math.exp(-t * 18.0)
+                    val sling = sin(2.0 * PI * (320.0 + t * 400.0) * t) * 0.4
+                    val sample = sling * env * masterVolume * sfxVolume
+                    buffer[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                }
+                playBuffer(buffer, sampleRate)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun playSlideSound() {
+        if (hapticsEnabled) triggerVibration(50, 120)
+        if (!soundEnabled) return
+        scope.launch {
+            try {
+                val sampleRate = 44100
+                val durationMs = 380
+                val numSamples = (sampleRate * durationMs / 1000)
+                val buffer = ShortArray(numSamples)
+                val random = Random(123)
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val progress = t / (durationMs / 1000.0)
+                    val env = sin(PI * progress)
+                    val noise = (random.nextDouble() * 2.0 - 1.0) * 0.5
+                    val friction = sin(2.0 * PI * (160.0 - t * 60.0) * t) * 0.4
+                    val sample = (noise + friction) * env * masterVolume * sfxVolume
+                    buffer[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                }
+                playBuffer(buffer, sampleRate)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun playJumpSound() {
+        if (hapticsEnabled) triggerVibration(30, 90)
+        if (!soundEnabled) return
+        scope.launch {
+            try {
+                val sampleRate = 44100
+                val durationMs = 150
+                val numSamples = (sampleRate * durationMs / 1000)
+                val buffer = ShortArray(numSamples)
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val env = kotlin.math.exp(-t * 22.0)
+                    val thump = sin(2.0 * PI * (120.0 - t * 40.0) * t) * 0.6
+                    val sample = thump * env * masterVolume * sfxVolume
+                    buffer[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                }
                 playBuffer(buffer, sampleRate)
             } catch (_: Exception) {}
         }

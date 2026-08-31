@@ -1,8 +1,15 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -12,9 +19,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -24,16 +31,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.GameContent
 import com.example.db.PlayerEntity
+import com.example.model.OperatorProfile
 import com.example.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Character Introductory Animation & Dossier Sequence.
- * Displays classified military records, biometric telemetry, weapon loadout scan,
- * and character pedigree before dispatching into active duty.
+ * Modern Military FPS Character Selection Screen (Écran de Sélection du Personnage).
+ * Features:
+ * - Full-body 3D Operatives in natural combat postures.
+ * - Detailed tactical equipment breakdown: Casque, Gilet pare-balles, Gants, Bottes, Accessoires.
+ * - Outfits and equipment gear customization.
+ * - Action buttons: SÉLECTIONNER and PERSONNALISER.
  */
 @Composable
 fun CharacterIntroScreen(
@@ -41,386 +50,384 @@ fun CharacterIntroScreen(
     onFinishCharacterIntro: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val animTimeline = remember { Animatable(0f) }
-    var displayedDossierText by remember { mutableStateOf("") }
+    val operators = GameContent.operators
+    var selectedIndex by remember { mutableIntStateOf(0) }
+    var showGearCustomizationDialog by remember { mutableStateOf(false) }
 
-    val callsign = player?.callsign?.ifBlank { "SPECTRE-01" } ?: "SPECTRE-01"
-    val unit = player?.specialUnit?.ifBlank { "USMC SCOUT SNIPER RECON" } ?: "USMC SCOUT SNIPER RECON"
-
-    val fullDossier = "DOSSIER CONFIDENTIEL // OPÉRATEUR $callsign // UNITÉ D'ÉLITE : $unit // STATUT : ACTIF CLASSIFIÉ // SPÉCIALITÉ : BALISTIQUE SUB-MOA & EXÉCUTION FURTIVE À LONGUE PORTÉE."
-
-    LaunchedEffect(Unit) {
-        for (i in 1..fullDossier.length) {
-            displayedDossierText = fullDossier.substring(0, i)
-            delay(24)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        animTimeline.animateTo(
-            targetValue = 1.0f,
-            animationSpec = tween(durationMillis = 7500, easing = LinearEasing)
-        )
-    }
-
-    val infiniteTrans = rememberInfiniteTransition(label = "char_hud")
-    val scanLineY by infiniteTrans.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(2200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-        label = "scanline"
-    )
-    val heartPulse by infiniteTrans.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(animation = tween(650, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "pulse"
-    )
+    val currentOperator = operators[selectedIndex.coerceIn(0, operators.size - 1)]
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF03060B))
+            .background(TacticalDark)
     ) {
-        // Background Tactical Visual
+        // High Quality Warzone Base Backdrop
         Image(
-            painter = painterResource(id = R.drawable.img_operator_dossier),
-            contentDescription = "Character Visual",
+            painter = painterResource(id = currentOperator.imageRes),
+            contentDescription = currentOperator.name,
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.Center
         )
 
-        // Gradient & Vignette Overlays
+        // Dark Atmospheric Contrast Gradients
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
+                    Brush.horizontalGradient(
                         colors = listOf(
-                            Color(0xEE03060B),
-                            Color(0x8803060B),
-                            Color(0xEE03060B)
+                            Color(0xFA090D14),
+                            Color(0xCC090D14),
+                            Color(0x33090D14),
+                            Color(0xFA090D14)
                         )
                     )
                 )
         )
 
-        // Holographic Reticle & Biometric Scan Canvas
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            // Animated scan line
-            val yScan = scanLineY * h
-            drawLine(
-                color = TacticalTeal.copy(alpha = 0.45f),
-                start = Offset(0f, yScan),
-                end = Offset(w, yScan),
-                strokeWidth = 2.dp.toPx()
-            )
-
-            // Biometric Crosshair corners
-            val cornerLen = 28.dp.toPx()
-            val pad = 24.dp.toPx()
-
-            // Top-Left
-            drawLine(TacticalAmber, Offset(pad, pad), Offset(pad + cornerLen, pad), 2.dp.toPx())
-            drawLine(TacticalAmber, Offset(pad, pad), Offset(pad, pad + cornerLen), 2.dp.toPx())
-
-            // Top-Right
-            drawLine(TacticalAmber, Offset(w - pad, pad), Offset(w - pad - cornerLen, pad), 2.dp.toPx())
-            drawLine(TacticalAmber, Offset(w - pad, pad), Offset(w - pad, pad + cornerLen), 2.dp.toPx())
-
-            // Bottom-Left
-            drawLine(TacticalAmber, Offset(pad, h - pad), Offset(pad + cornerLen, h - pad), 2.dp.toPx())
-            drawLine(TacticalAmber, Offset(pad, h - pad), Offset(pad, h - pad - cornerLen), 2.dp.toPx())
-
-            // Bottom-Right
-            drawLine(TacticalAmber, Offset(w - pad, h - pad), Offset(w - pad - cornerLen, h - pad), 2.dp.toPx())
-            drawLine(TacticalAmber, Offset(w - pad, h - pad), Offset(w - pad, h - pad - cornerLen), 2.dp.toPx())
-        }
-
-        // Top Header: Classification & Skip
+        // Main Landscape Layout: 3 Columns (Left: Operative Roster / Center: 3D Body & Tactical Traits / Right: Gear Breakdown & Actions)
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            // LEFT COLUMN (Width: 200dp): Operative Selector Cards
+            Column(
+                modifier = Modifier
+                    .width(200.dp)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top Header
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(TacticalRed)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    IconButton(
+                        onClick = onFinishCharacterIntro,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TacticalAmber)
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "ACCRÉDITATION DÉFENSE // NIVEAU 5",
+                        text = "OPÉRATEURS 3D",
                         style = TextStyle(
-                            color = TacticalRed,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.sp
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace
                         )
                     )
                 }
-                Text(
-                    text = "PRÉSENTATION DE L'OPÉRATEUR",
-                    style = TextStyle(
-                        color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                )
-            }
 
-            Button(
-                onClick = onFinishCharacterIntro,
-                colors = ButtonDefaults.buttonColors(containerColor = TacticalSurfaceDark.copy(alpha = 0.85f)),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, TacticalBorder),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.testTag("skip_char_intro_btn")
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "PASSER",
-                        style = TextStyle(color = TacticalAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(Icons.Default.FastForward, contentDescription = "Skip", tint = TacticalAmber, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-
-        // Middle Content Area
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp)
-                .padding(top = 80.dp, bottom = 90.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Operator Profile & Biometric Card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = TacticalSurfaceDark.copy(alpha = 0.90f)),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, TacticalTeal.copy(alpha = 0.7f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(CircleShape)
-                                    .background(TacticalSurfaceElevated)
-                                    .border(2.dp, TacticalTeal, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Security,
-                                    contentDescription = "Operator",
-                                    tint = TacticalTeal,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = callsign,
-                                    style = TextStyle(
-                                        color = TextPrimary,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Black,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                )
-                                Text(
-                                    text = "RANG ${player?.level ?: 1} • ${player?.rankTitle ?: "Scout Marksman"}",
-                                    style = TextStyle(
-                                        color = TacticalAmber,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                )
-                            }
-                        }
-
-                        // Heartbeat Pulse Rate Telemetry
+                // List of Operatives
+                Column(
+                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    operators.forEachIndexed { index, op ->
+                        val isSelected = index == selectedIndex
                         Surface(
-                            color = TacticalDark,
+                            color = if (isSelected) TacticalAmber.copy(alpha = 0.2f) else TacticalSurfaceDark,
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, TacticalBorder)
+                            border = BorderStroke(1.5.dp, if (isSelected) TacticalAmber else TacticalBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable { selectedIndex = index }
+                                .testTag("select_operator_$index")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Default.Favorite,
-                                    contentDescription = "Heartbeat",
-                                    tint = TacticalRed,
-                                    modifier = Modifier.size(16.dp * heartPulse)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .border(1.dp, if (isSelected) TacticalAmber else TacticalBorder, CircleShape)
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = op.imageRes),
+                                        contentDescription = op.name,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text(
-                                        text = "48 BPM",
+                                        text = op.callsign,
                                         style = TextStyle(
-                                            color = TacticalTeal,
-                                            fontSize = 12.sp,
+                                            color = if (isSelected) TacticalAmber else TextPrimary,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Black,
                                             fontFamily = FontFamily.Monospace
                                         )
                                     )
                                     Text(
-                                        text = "STABILISÉ",
-                                        style = TextStyle(color = TextSecondary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        text = op.role,
+                                        style = TextStyle(color = TextSecondary, fontSize = 8.sp),
+                                        maxLines = 1
                                     )
                                 }
                             }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                // Operator Quote Tag
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)
+                ) {
+                    Text(
+                        text = "\"${currentOperator.quote}\"",
+                        style = TextStyle(color = TacticalTeal, fontSize = 9.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
 
-                    // Teletype Dossier Record
-                    Surface(
-                        color = Color(0xFF040810),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, TacticalBorder),
-                        modifier = Modifier.fillMaxWidth()
+            // CENTER AREA (Flexible): Live 3D Operator Model & Badges
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                // Holographic Base Platform
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = displayedDossierText,
-                            style = TextStyle(
-                                color = TextPrimary,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 16.sp
-                            ),
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column {
+                            Text(
+                                text = currentOperator.name.uppercase(),
+                                style = TextStyle(
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            )
+                            Text(
+                                text = "${currentOperator.unit} • ${currentOperator.specialTrait}",
+                                style = TextStyle(color = TacticalAmber, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+
+                        Surface(
+                            color = TacticalTeal.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(4.dp),
+                            border = BorderStroke(1.dp, TacticalTeal)
+                        ) {
+                            Text(
+                                text = "MODÈLE 3D PRÊT",
+                                style = TextStyle(color = TacticalTeal, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Tactical Attributes & Specialty Stats
-            Card(
-                colors = CardDefaults.cardColors(containerColor = TacticalSurfaceDark.copy(alpha = 0.90f)),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, TacticalBorder),
-                modifier = Modifier.fillMaxWidth()
+            // RIGHT COLUMN (Width: 260dp): Detailed Equipment Breakdown & Action Buttons
+            Column(
+                modifier = Modifier
+                    .width(260.dp)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                // Header Equipment
+                Surface(
+                    color = TacticalSurfaceDark,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "ÉVALUATION DES COMPÉTENCES TACTIQUES",
+                        text = "ÉQUIPEMENT TACTIQUE COMPLET",
                         style = TextStyle(
                             color = TacticalAmber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace
-                        )
+                        ),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
-
-                    StatProgressRow(label = "Précision Chirurgicale", value = 0.94f, displayVal = "94%")
-                    StatProgressRow(label = "Stabilité du Réticule", value = 0.88f, displayVal = "88%")
-                    StatProgressRow(label = "Compensation du Vent", value = 0.85f, displayVal = "85%")
-                    StatProgressRow(label = "Acquisition Rapide", value = 0.92f, displayVal = "92%")
                 }
-            }
-        }
 
-        // Bottom Dispatch Action Bar
-        Surface(
-            color = TacticalSurfaceDark.copy(alpha = 0.95f),
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-            border = BorderStroke(1.dp, TacticalBorder),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onFinishCharacterIntro,
-                    colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("confirm_operator_btn")
+                // Equipment Items List: Casque, Gilet, Gants, Bottes, Accessoires
+                Column(
+                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                    TacticalEquipmentItem(
+                        slotName = "CASQUE & VISION",
+                        itemName = "FAST Balistique + Lunettes NVG",
+                        icon = Icons.Default.Security,
+                        color = TacticalTeal
+                    )
+                    TacticalEquipmentItem(
+                        slotName = "GILET PARE-BALLES",
+                        itemName = "Plate Carrier MOLLE Céramique",
+                        icon = Icons.Default.Shield,
+                        color = TacticalAmber
+                    )
+                    TacticalEquipmentItem(
+                        slotName = "GANTS TACTIQUES",
+                        itemName = "Oakley Kevlar Grip Intervention",
+                        icon = Icons.Default.PanTool,
+                        color = TacticalOliveLight
+                    )
+                    TacticalEquipmentItem(
+                        slotName = "BOTTES MILITAIRES",
+                        itemName = "Lowa Zephyr GTX Tout-Terrain",
+                        icon = Icons.Default.DirectionsWalk,
+                        color = TextSecondary
+                    )
+                    TacticalEquipmentItem(
+                        slotName = "ACCESSOIRES",
+                        itemName = "Radio Satellite + Holster CQC",
+                        icon = Icons.Default.SettingsInputAntenna,
+                        color = TacticalAmberLight
+                    )
+                }
+
+                // Action Buttons: SÉLECTIONNER and PERSONNALISER
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // PERSONNALISER
+                    OutlinedButton(
+                        onClick = { showGearCustomizationDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TacticalTeal),
+                        border = BorderStroke(1.dp, TacticalTeal),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f).height(44.dp).testTag("operator_customize_btn")
                     ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "Confirm", tint = Color.Black, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "CONFIRMER L'OPÉRATEUR & DÉPLOYER",
-                            style = TextStyle(
-                                color = Color.Black,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        )
+                        Icon(Icons.Default.Palette, contentDescription = "Customize", tint = TacticalTeal, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("PERSONNALISER", fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+
+                    // SÉLECTIONNER
+                    Button(
+                        onClick = onFinishCharacterIntro,
+                        colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = Color.Black),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1.1f).height(44.dp).testTag("operator_select_btn")
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = "Select", tint = Color.Black, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("SÉLECTIONNER", fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
         }
     }
+
+    // Outfit & Equipment Customization Dialog
+    if (showGearCustomizationDialog) {
+        AlertDialog(
+            onDismissRequest = { showGearCustomizationDialog = false },
+            containerColor = TacticalSurfaceDark,
+            title = {
+                Text(
+                    text = "PERSONNALISATION DE L'OPÉRATEUR : ${currentOperator.callsign}",
+                    style = TextStyle(color = TacticalAmber, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tenues & Uniformes opérationnels :", color = TextSecondary, fontSize = 11.sp)
+                    val outfits = listOf(
+                        "Treillis Camouflage Woodland Standard",
+                        "Combinaison Noire Infiltration Nocturne",
+                        "Tenue Désert Shifting Sands",
+                        "Ensemble Arctique Tempête Blanche"
+                    )
+                    outfits.forEachIndexed { idx, outfit ->
+                        Surface(
+                            color = if (idx == 0) TacticalAmber.copy(alpha = 0.2f) else TacticalDark,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, if (idx == 0) TacticalAmber else TacticalBorder),
+                            modifier = Modifier.fillMaxWidth().clickable { showGearCustomizationDialog = false }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(outfit, color = TextPrimary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                if (idx == 0) {
+                                    Text("ÉQUIPÉ", color = TacticalAmber, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                } else {
+                                    Text("CHOISIR", color = TacticalTeal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGearCustomizationDialog = false }) {
+                    Text("VALIDER", color = TacticalAmber, fontFamily = FontFamily.Monospace)
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun StatProgressRow(
-    label: String,
-    value: Float,
-    displayVal: String
+private fun TacticalEquipmentItem(
+    slotName: String,
+    itemName: String,
+    icon: ImageVector,
+    color: Color
 ) {
-    Column {
+    Surface(
+        color = TacticalSurfaceDark.copy(alpha = 0.9f),
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, TacticalBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = label,
-                style = TextStyle(color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            )
-            Text(
-                text = displayVal,
-                style = TextStyle(color = TacticalTeal, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-            )
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = slotName, tint = color, modifier = Modifier.size(14.dp))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Column {
+                Text(slotName, style = TextStyle(color = color, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
+                Text(itemName, style = TextStyle(color = TextPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            }
         }
-        Spacer(modifier = Modifier.height(3.dp))
-        LinearProgressIndicator(
-            progress = { value },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp)),
-            color = TacticalTeal,
-            trackColor = TacticalDark
-        )
     }
 }

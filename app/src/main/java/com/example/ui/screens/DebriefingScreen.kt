@@ -1,9 +1,8 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -18,15 +17,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.MissionResult
 import com.example.ui.theme.*
 
+/**
+ * Military FPS Mission Results & Debriefing Screen (Écran de Résultat).
+ * Features:
+ * - Mission Status: RÉUSSIE (Victory) or ÉCHEC (Defeat).
+ * - Overall Performance Rank (Rang S / A / B) and Stars earned.
+ * - Complete Tactical Breakdown: Score Total, Précision %, Tirs à la tête, Temps d'exécution.
+ * - Rewards earned: Or, Diamants, XP.
+ * - Action buttons: REJOUER (Retry), MISSION SUIVANTE (Next Mission), and RETOUR AU QG.
+ */
 @Composable
 fun DebriefingScreen(
     result: MissionResult?,
@@ -41,223 +53,253 @@ fun DebriefingScreen(
     val isVictory = result.isVictory
     val multiplier = if (isDoubleClaimed) 2 else 1
 
+    val militaryRank = when {
+        !isVictory -> "RANG F"
+        result.starsEarned >= 3 && result.accuracyPercent >= 90 -> "RANG S+"
+        result.starsEarned >= 3 -> "RANG S"
+        result.starsEarned == 2 -> "RANG A"
+        else -> "RANG B"
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(TacticalDark)
-            .padding(16.dp)
     ) {
-        Column(
+        // High Quality Result Warzone Background
+        Image(
+            painter = painterResource(id = R.drawable.img_combat_theater),
+            contentDescription = "Mission Outcome",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+
+        // Dark Gradient Vignette
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color(0xFA090D14),
+                            Color(0xEE090D14),
+                            Color(0xCC090D14),
+                            Color(0xFA090D14)
+                        )
+                    )
+                )
+        )
+
+        // Landscape 2-Column Layout
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header Banner
+            // LEFT COLUMN: Status Header, Stars & Grade Badge, Rewards
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 12.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    color = if (isVictory) TacticalAmber else TacticalRed,
-                    shape = RoundedCornerShape(6.dp)
-                ) {
+                // Top Status Tag & Outcome
+                Column {
+                    Surface(
+                        color = if (isVictory) TacticalAmber else TacticalRed,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = if (isVictory) "RAPPORT OPÉRATIONNEL : MISSION RÉUSSIE" else "RAPPORT OPÉRATIONNEL : MISSION ÉCHOUÉE",
+                            style = TextStyle(
+                                color = Color.Black,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (isVictory) "RAPPORT DE MISSION : VICTOIRE" else "RAPPORT DE MISSION : ÉCHEC",
+                        text = if (isVictory) "VICTOIRE TACTIQUE" else "ÉCHEC DE L'ENGAGEMENT",
                         style = TextStyle(
-                            color = Color.Black,
-                            fontSize = 11.sp,
+                            color = if (isVictory) TextPrimary else TacticalRed,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace
-                        ),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = if (isVictory) "CIBLE ÉLIMINÉE !" else "ÉCHEC DE L'OPÉRATION",
-                    style = TextStyle(
-                        color = if (isVictory) TextPrimary else TacticalRed,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace
-                    )
-                )
-
-                if (!isVictory && result.failReason != null) {
-                    Text(
-                        text = result.failReason,
-                        style = TextStyle(
-                            color = TacticalRed,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-
-                // Stars Rating
-                if (isVictory) {
+                // Rank Badge & Stars
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (isVictory) TacticalAmber else TacticalRed),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        for (s in 1..3) {
-                            val earned = s <= result.starsEarned
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(if (earned) TacticalAmberDark.copy(alpha = 0.3f) else TacticalSurfaceDark)
-                                    .border(1.5.dp, if (earned) TacticalAmber else TacticalBorder, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Star,
-                                    contentDescription = "Star",
-                                    tint = if (earned) TacticalAmber else TextMuted,
-                                    modifier = Modifier.size(26.dp)
+                        Column {
+                            Text(
+                                text = "ÉVALUATION DU COMMANDEMENT",
+                                style = TextStyle(color = TextSecondary, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            )
+                            Text(
+                                text = militaryRank,
+                                style = TextStyle(
+                                    color = if (isVictory) TacticalAmber else TacticalRed,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace
                                 )
+                            )
+                        }
+
+                        // Stars Rating
+                        if (isVictory) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (s in 1..3) {
+                                    val earned = s <= result.starsEarned
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(if (earned) TacticalAmberDark.copy(alpha = 0.4f) else TacticalDark)
+                                            .border(1.dp, if (earned) TacticalAmber else TacticalBorder, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Star,
+                                            contentDescription = "Star",
+                                            tint = if (earned) TacticalAmber else TextMuted,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                             }
+                        }
+                    }
+                }
+
+                // Rewards Earned Summary
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        Text(
+                            text = "BUTIN & RÉCOMPENSES GAGNÉES",
+                            style = TextStyle(color = TacticalTeal, fontSize = 8.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            DebriefRewardPill("+${result.goldEarned * multiplier} OR", Icons.Default.MonetizationOn, TacticalGold)
+                            DebriefRewardPill("+${result.gemsEarned * multiplier} GEMMES", Icons.Default.Diamond, TacticalTeal)
+                            DebriefRewardPill("+${result.xpEarned * multiplier} XP", Icons.Default.MilitaryTech, TacticalGreen)
                         }
                     }
                 }
             }
 
-            // Tactical Score & Stats Breakdown Card
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = TacticalSurfaceDark),
-                border = androidx.compose.foundation.BorderStroke(1.dp, TacticalBorder),
-                modifier = Modifier.fillMaxWidth()
+            // RIGHT COLUMN: Detailed Stats Breakdown & Action Buttons (REJOUER, SUIVANTE, RETOUR QG)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "ANALYSE BALISTIQUE",
-                        style = TextStyle(
-                            color = TacticalAmber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                // Ballistic Stats Breakdown Card
+                Surface(
+                    color = TacticalSurfaceDark.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "STATISTIQUES BALISTIQUES DU COMBAT",
+                            style = TextStyle(color = TacticalAmber, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                         )
-                    )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        DebriefStatRow("Score Tactique Total", "%,d pts".format(result.totalScore), TacticalAmber)
+                        DebriefStatRow("Précision des Tirs", "${result.accuracyPercent}%", TacticalTeal)
+                        DebriefStatRow("Tirs Mortels (Headshots)", "${result.headshotsCount}", TacticalRed)
+                        DebriefStatRow("Temps Utilisé", "${result.completionTimeSec} secondes", TextPrimary)
+                    }
+                }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    StatRow("Score Tactique Total", "${result.totalScore} pts", TacticalAmber)
-                    StatRow("Précision du Tir", "${result.accuracyPercent}%", TacticalTeal)
-                    StatRow("Tirs à la Tête (Headshots)", "${result.headshotsCount}", TacticalRed)
-                    StatRow("Temps d'Exécution", "${result.completionTimeSec}s", TextPrimary)
-
-                    Divider(
-                        color = TacticalBorder,
-                        thickness = 1.dp,
-                        modifier = Modifier.padding(vertical = 10.dp)
-                    )
-
-                    // Rewards Display
-                    Text(
-                        text = "BUTIN & PROGRESSION",
-                        style = TextStyle(
-                            color = TacticalTeal,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
+                // Action Buttons: REJOUER, MISSION SUIVANTE, RETOUR QG
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Claim 2X Reward Ad button
+                    if (isVictory && !isDoubleClaimed) {
+                        Button(
+                            onClick = onClaimDoubleReward,
+                            colors = ButtonDefaults.buttonColors(containerColor = TacticalGreen, contentColor = Color.Black),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth().height(36.dp).testTag("double_reward_btn")
+                        ) {
+                            Icon(Icons.Default.SmartDisplay, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("DOUBLER LE BUTIN (VIDÉO 2X)", fontSize = 10.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        RewardPill("+${result.goldEarned * multiplier} OR", Icons.Default.MonetizationOn, TacticalAmber)
-                        RewardPill("+${result.gemsEarned * multiplier} GEMMES", Icons.Default.Diamond, TacticalTeal)
-                        RewardPill("+${result.xpEarned * multiplier} XP", Icons.Default.MilitaryTech, TacticalGreen)
-                    }
-                }
-            }
+                        // REJOUER (Retry)
+                        OutlinedButton(
+                            onClick = { onNextMission() },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TacticalAmber),
+                            border = BorderStroke(1.dp, TacticalAmber),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f).height(44.dp).testTag("debrief_replay_btn")
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Replay", tint = TacticalAmber, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("REJOUER", fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        }
 
-            // Actions & Doubler Reward Call to Action
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Rewarded Video 2x Boost Button (GDD Hybrid monetization)
-                if (isVictory && !isDoubleClaimed) {
-                    Button(
-                        onClick = onClaimDoubleReward,
-                        colors = ButtonDefaults.buttonColors(containerColor = TacticalGreen),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("double_reward_ad_btn")
+                        // MISSION SUIVANTE
+                        Button(
+                            onClick = onNextMission,
+                            colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = Color.Black),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1.2f).height(44.dp).testTag("debrief_next_mission_btn")
+                        ) {
+                            Icon(Icons.Default.ArrowForward, contentDescription = "Next", tint = Color.Black, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("MISSION SUIVANTE", fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+
+                    // RETOUR AU QG Button
+                    OutlinedButton(
+                        onClick = onReturnToHq,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
+                        border = BorderStroke(1.dp, TacticalBorder),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth().height(36.dp).testTag("debrief_hq_btn")
                     ) {
-                        Icon(
-                            Icons.Default.SmartDisplay,
-                            contentDescription = "Ad",
-                            tint = Color.Black,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "DOUBLER LE BUTIN (VIDÉO 2X)",
-                            style = TextStyle(
-                                color = Color.Black,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        )
+                        Text("RETOUR AU QG", fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
-                }
-
-                // Next Mission / Retry
-                Button(
-                    onClick = onNextMission,
-                    colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("next_mission_btn")
-                ) {
-                    Text(
-                        text = if (isVictory) "MISSION SUIVANTE" else "RÉESSAYER LE TIR",
-                        style = TextStyle(
-                            color = Color.Black,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    )
-                }
-
-                // Return to Headquarters button
-                OutlinedButton(
-                    onClick = onReturnToHq,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, TacticalBorder),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .testTag("return_hq_btn")
-                ) {
-                    Text(
-                        text = "RETOUR AU QG",
-                        style = TextStyle(
-                            color = TextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    )
                 }
             }
         }
@@ -265,53 +307,36 @@ fun DebriefingScreen(
 }
 
 @Composable
-private fun StatRow(label: String, value: String, valueColor: Color) {
+private fun DebriefStatRow(label: String, value: String, valueColor: Color) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = TextStyle(color = TextSecondary, fontSize = 13.sp)
-        )
+        Text(text = label, style = TextStyle(color = TextSecondary, fontSize = 11.sp))
         Text(
             text = value,
-            style = TextStyle(
-                color = valueColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
+            style = TextStyle(color = valueColor, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         )
     }
 }
 
 @Composable
-private fun RewardPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color) {
+private fun DebriefRewardPill(text: String, icon: ImageVector, color: Color) {
     Surface(
-        color = TacticalSurfaceElevated,
-        shape = RoundedCornerShape(8.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.5f)),
-        modifier = Modifier.width(100.dp)
+        color = TacticalDark,
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
+        modifier = Modifier.width(86.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = text,
-                style = TextStyle(
-                    color = color,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            )
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(text, style = TextStyle(color = color, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
         }
     }
 }

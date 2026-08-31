@@ -74,6 +74,25 @@ class SniperRepository(private val dao: SniperDao) {
                 )
             }
             dao.insertSkillRanks(initialSkills)
+        } else {
+            // Check for any new weapons in the catalog
+            val existingWeapons = dao.getAllWeapons().firstOrNull() ?: emptyList()
+            val existingIds = existingWeapons.map { it.weaponId }.toSet()
+            val missingWeapons = GameContent.weaponsCatalog
+                .filter { it.id !in existingIds }
+                .mapIndexed { idx, w ->
+                    WeaponProgressEntity(
+                        weaponId = w.id,
+                        damageLevel = 1,
+                        stabilityLevel = 1,
+                        reloadLevel = 1,
+                        zoomLevel = 1,
+                        isUnlocked = (w.costGold == 0 && w.costGems == 0)
+                    )
+                }
+            if (missingWeapons.isNotEmpty()) {
+                dao.insertWeapons(missingWeapons)
+            }
         }
     }
 
