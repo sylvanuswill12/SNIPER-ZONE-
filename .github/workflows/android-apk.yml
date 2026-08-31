@@ -21,6 +21,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Générer le wrapper Gradle si absent
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            echo "gradlew manquant, génération..."
+            gradle wrapper --gradle-version 8.7
+          fi
+
       - name: Donner les permissions à Gradle
         run: chmod +x ./gradlew
 
@@ -28,7 +35,7 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Télécharger l'APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: application-android
           path: app/build/outputs/apk/debug/app-debug.apk
